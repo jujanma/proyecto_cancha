@@ -1,0 +1,47 @@
+@import "tailwindcss";
+
+:root {
+  --field: #0b3d2a;
+  --field-2: #11543a;
+  --line: rgba(255, 255, 255, 0.18);
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
+  background:
+    radial-gradient(ellipse 80% 50% at 50% -10%, rgba(52, 211, 153, 0.18), transparent 60%),
+    linear-gradient(180deg, #062e20 0%, #0a3d2a 40%, #062e20 100%);
+  min-height: 100vh;
+}
+
+.field-card {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(6px);
+}
+
+.input {
+  @apply w-full rounded-lg border border-white/15 bg-white/10 px-3 py-2.5 text-white placeholder:text-white/40 outline-none transition;
+}
+.input:focus {
+  @apply border-emerald-400/70 ring-2 ring-emerald-400/20;
+}
+
+.btn-primary {
+  @apply inline-flex items-center justify-center rounded-lg bg-emerald-400 px-4 py-2.5 font-semibold text-emerald-950 transition hover:bg-emerald-300 disabled:cursor-not-allowed disabled:opacity-60;
+}
+.btn-secondary {
+  @apply inline-flex items-center justify-center rounded-lg border border-white/20 bg-white/5 px-4 py-2.5 font-medium text-white transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-60;
+}
+.btn-danger {
+  @apply inline-flex items-center justify-center rounded-md px-2.5 py-1.5 text-sm text-red-200 transition hover:bg-red-500/20 hover:text-red-100;
+}
+.label {
+  @apply mb-1.5 block text-sm font-medium text-emerald-50/90;
+}

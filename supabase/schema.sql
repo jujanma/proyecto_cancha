@@ -55,7 +55,7 @@ create or replace function public.create_match(
 returns table(code text)
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
   v_code text;
@@ -98,7 +98,7 @@ create or replace function public.get_match_bundle(p_code text)
 returns json
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
   v_match record;
@@ -140,7 +140,7 @@ create or replace function public.join_match(
 returns json
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
   v_match public.matches%rowtype;
@@ -209,7 +209,7 @@ create or replace function public.remove_signup(
 returns boolean
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
   v_signup record;

@@ -31,6 +31,7 @@ function SlotSection({
   type,
   total,
   signups,
+  benchEnabled,
   myHash,
   isAdmin,
   code,
@@ -43,6 +44,7 @@ function SlotSection({
   type: SlotType;
   total: number;
   signups: MatchBundle["signups"];
+  benchEnabled: boolean;
   myHash: string | null;
   isAdmin: boolean;
   code: string;
@@ -53,8 +55,11 @@ function SlotSection({
   const [name, setName] = useState("");
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const taken = signups.filter((s) => s.slot_type === type);
-  const free = Math.max(0, total - taken.length);
+  const mainTaken = signups.filter((s) => s.slot_type === type && !s.is_bench);
+  const benchTaken = signups.filter((s) => s.slot_type === type && s.is_bench);
+  const free = Math.max(0, total - mainTaken.length);
+  const canJoinMain = free > 0;
+  const canJoinBench = free === 0 && benchEnabled;
 
   async function handleAdd(e: React.FormEvent) {
     e.preventDefault();
@@ -103,6 +108,45 @@ function SlotSection({
     }
   }
 
+  function renderSignupRow(s: MatchBundle["signups"][number], indexLabel: string, bench: boolean) {
+    const isMine = myHash !== null && s.participant_token_hash === myHash;
+    const canRemove = isMine || isAdmin;
+    return (
+      <li
+        key={s.id}
+        className="flex items-center justify-between gap-3 rounded-lg border border-white/10 bg-white/5 px-3 py-2.5"
+      >
+        <div className="flex min-w-0 items-center gap-2">
+          <span className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${bench ? "bg-amber-400/20 text-amber-200" : "bg-emerald-400/20 text-emerald-200"}`}>
+            {bench ? indexLabel : (s.display_name.trim().charAt(0).toUpperCase() || "?")}
+          </span>
+          <span className="truncate text-sm text-white">{s.display_name}</span>
+          {bench && (
+            <span className="shrink-0 rounded bg-amber-400/15 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-amber-200">
+              banca
+            </span>
+          )}
+          {isMine && (
+            <span className="shrink-0 rounded bg-emerald-400/15 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-emerald-200">
+              vos
+            </span>
+          )}
+        </div>
+        {canRemove && (
+          <button
+            type="button"
+            className="btn-danger shrink-0"
+            onClick={() => handleRemove(s.id)}
+            disabled={busyId === s.id}
+            title={isAdmin && !isMine ? "Quitar (admin)" : "Quitarme"}
+          >
+            {busyId === s.id ? "..." : "Quitar"}
+          </button>
+        )}
+      </li>
+    );
+  }
+
   return (
     <section className="field-card rounded-2xl p-5 sm:p-6">
       <div className="mb-4 flex items-center justify-between gap-3">
@@ -113,44 +157,12 @@ function SlotSection({
           {title}
         </h2>
         <span className="rounded-full bg-white/10 px-3 py-1 text-sm text-emerald-100/90">
-          {taken.length} / {total}
+          {mainTaken.length} / {total}
         </span>
       </div>
 
       <ul className="space-y-2">
-        {taken.map((s) => {
-          const isMine = myHash !== null && s.participant_token_hash === myHash;
-          const canRemove = isMine || isAdmin;
-          return (
-            <li
-              key={s.id}
-              className="flex items-center justify-between gap-3 rounded-lg border border-white/10 bg-white/5 px-3 py-2.5"
-            >
-              <div className="flex min-w-0 items-center gap-2">
-                <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-emerald-400/20 text-xs font-semibold text-emerald-200">
-                  {s.display_name.trim().charAt(0).toUpperCase() || "?"}
-                </span>
-                <span className="truncate text-sm text-white">{s.display_name}</span>
-                {isMine && (
-                  <span className="shrink-0 rounded bg-emerald-400/15 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-emerald-200">
-                    vos
-                  </span>
-                )}
-              </div>
-              {canRemove && (
-                <button
-                  type="button"
-                  className="btn-danger shrink-0"
-                  onClick={() => handleRemove(s.id)}
-                  disabled={busyId === s.id}
-                  title={isAdmin && !isMine ? "Quitar (admin)" : "Quitarme"}
-                >
-                  {busyId === s.id ? "..." : "Quitar"}
-                </button>
-              )}
-            </li>
-          );
-        })}
+        {mainTaken.map((s) => renderSignupRow(s, "", false))}
 
         {Array.from({ length: free }).map((_, i) => (
           <li
@@ -158,31 +170,46 @@ function SlotSection({
             className="flex items-center gap-3 rounded-lg border border-dashed border-white/15 px-3 py-2.5 text-sm text-emerald-100/45"
           >
             <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-white/15 text-xs">
-              {taken.length + i + 1}
+              {mainTaken.length + i + 1}
             </span>
             Lugar libre
           </li>
         ))}
       </ul>
 
-      {free > 0 ? (
+      {(canJoinMain || canJoinBench) ? (
         <form onSubmit={handleAdd} className="mt-4 flex flex-col gap-2 sm:flex-row">
           <input
             className="input flex-1"
-            placeholder="Nombre"
+            placeholder={canJoinBench ? "Nombre (entra a la banca)" : "Nombre"}
             value={name}
             onChange={(e) => setName(e.target.value)}
             maxLength={40}
           />
           <button type="submit" className="btn-primary sm:w-auto" disabled={adding}>
-            {adding ? "Anotando..." : "Anotarme"}
+            {adding ? "Anotando..." : canJoinBench ? "Anotarme en banca" : "Anotarme"}
           </button>
         </form>
       ) : (
         <p className="mt-4 text-sm text-emerald-100/60">No hay más cupos.</p>
       )}
 
+      {canJoinBench && (
+        <p className="mt-2 text-xs text-amber-200/80">
+          Los cupos están llenos: te anotas en la banca. Si alguien se baja, entra el primero de la banca automáticamente.
+        </p>
+      )}
+
       {error && <p className="mt-3 text-sm text-red-200">{error}</p>}
+
+      {benchEnabled && benchTaken.length > 0 && (
+        <div className="mt-5 border-t border-white/10 pt-4">
+          <p className="mb-3 text-sm font-semibold text-amber-100/90">Banca ({benchTaken.length})</p>
+          <ul className="space-y-2">
+            {benchTaken.map((s, i) => renderSignupRow(s, String(i + 1), true))}
+          </ul>
+        </div>
+      )}
     </section>
   );
 }
@@ -345,6 +372,7 @@ export default function MatchView() {
           type="GK"
           total={match.goalkeeper_slots}
           signups={signups}
+          benchEnabled={Boolean(match.bench_enabled)}
           myHash={myHash}
           isAdmin={isAdmin}
           code={code}
@@ -358,6 +386,7 @@ export default function MatchView() {
           type="PLAYER"
           total={match.player_slots}
           signups={signups}
+          benchEnabled={Boolean(match.bench_enabled)}
           myHash={myHash}
           isAdmin={isAdmin}
           code={code}

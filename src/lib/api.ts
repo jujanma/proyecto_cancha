@@ -7,6 +7,7 @@ export async function createMatch(input: {
   location: string | null;
   goalkeeper_slots: number;
   player_slots: number;
+  bench_enabled: boolean;
   admin_token: string;
 }): Promise<{ code: string }> {
   const supabase = getSupabase();
@@ -16,6 +17,7 @@ export async function createMatch(input: {
     p_location: input.location,
     p_goalkeeper_slots: input.goalkeeper_slots,
     p_player_slots: input.player_slots,
+    p_bench_enabled: input.bench_enabled,
     p_admin_token: input.admin_token,
   });
   if (error) throw new Error(error.message);

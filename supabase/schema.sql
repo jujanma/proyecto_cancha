@@ -15,6 +15,7 @@ create table if not exists public.matches (
   location text,
   goalkeeper_slots int not null check (goalkeeper_slots >= 0),
   player_slots int not null check (player_slots >= 0),
+  bench_enabled boolean not null default false,
   admin_token_hash text not null,
   created_at timestamptz not null default now(),
   constraint matches_has_slots check (goalkeeper_slots + player_slots > 0)
@@ -26,6 +27,7 @@ create table if not exists public.signups (
   slot_type text not null check (slot_type in ('GK', 'PLAYER')),
   display_name text not null check (char_length(trim(display_name)) > 0),
   participant_token_hash text not null,
+  is_bench boolean not null default false,
   created_at timestamptz not null default now()
 );
 
@@ -50,6 +52,7 @@ create or replace function public.create_match(
   p_location text,
   p_goalkeeper_slots int,
   p_player_slots int,
+  p_bench_enabled boolean,
   p_admin_token text
 )
 returns table(code text)
@@ -84,8 +87,8 @@ begin
     exit when not exists (select 1 from public.matches m where m.code = v_code);
   end loop;
 
-  insert into public.matches (code, title, match_date, location, goalkeeper_slots, player_slots, admin_token_hash)
-  values (v_code, v_title, p_match_date, nullif(trim(p_location), ''), p_goalkeeper_slots, p_player_slots, v_admin_hash);
+  insert into public.matches (code, title, match_date, location, goalkeeper_slots, player_slots, bench_enabled, admin_token_hash)
+  values (v_code, v_title, p_match_date, nullif(trim(p_location), ''), p_goalkeeper_slots, p_player_slots, coalesce(p_bench_enabled, false), v_admin_hash);
 
   return query select v_code;
 end;
@@ -104,7 +107,7 @@ declare
   v_match record;
   v_signups json;
 begin
-  select m.id, m.code, m.title, m.match_date, m.location, m.goalkeeper_slots, m.player_slots, m.created_at
+  select m.id, m.code, m.title, m.match_date, m.location, m.goalkeeper_slots, m.player_slots, m.bench_enabled, m.created_at
   into v_match
   from public.matches m
   where m.code = lower(trim(p_code));
@@ -116,7 +119,7 @@ begin
   select coalesce(json_agg(row_to_json(s) order by s.created_at asc), '[]'::json)
   into v_signups
   from (
-    select id, match_id, slot_type, display_name, participant_token_hash, created_at
+    select id, match_id, slot_type, display_name, participant_token_hash, is_bench, created_at
     from public.signups
     where match_id = v_match.id
   ) s;
@@ -184,15 +187,21 @@ begin
 
   select count(*) into v_count
   from public.signups
-  where match_id = v_match.id and slot_type = p_slot_type;
+  where match_id = v_match.id and slot_type = p_slot_type and is_bench = false;
 
   if v_count >= v_limit then
-    raise exception 'No quedan cupos disponibles en esta posición.';
+    if not v_match.bench_enabled then
+      raise exception 'No quedan cupos disponibles en esta posición.';
+    end if;
+    -- Cupo principal lleno pero banca habilitada: entra a la banca.
+    insert into public.signups (match_id, slot_type, display_name, participant_token_hash, is_bench)
+    values (v_match.id, p_slot_type, v_name, v_participant_hash, true)
+    returning * into v_signup;
+  else
+    insert into public.signups (match_id, slot_type, display_name, participant_token_hash, is_bench)
+    values (v_match.id, p_slot_type, v_name, v_participant_hash, false)
+    returning * into v_signup;
   end if;
-
-  insert into public.signups (match_id, slot_type, display_name, participant_token_hash)
-  values (v_match.id, p_slot_type, v_name, v_participant_hash)
-  returning * into v_signup;
 
   return row_to_json(v_signup);
 end;
@@ -217,8 +226,9 @@ declare
   v_is_owner boolean;
   v_admin_hash text;
   v_participant_hash text;
+  v_promote_id uuid;
 begin
-  select s.id, s.participant_token_hash, m.admin_token_hash
+  select s.id, s.match_id, s.slot_type, s.is_bench, s.participant_token_hash, m.admin_token_hash
   into v_signup
   from public.signups s
   join public.matches m on m.id = s.match_id
@@ -240,6 +250,22 @@ begin
   end if;
 
   delete from public.signups where id = p_signup_id;
+
+  -- Si se liberó un cupo principal, promover al primero de la banca (FIFO).
+  if not v_signup.is_bench then
+    select id into v_promote_id
+    from public.signups
+    where match_id = v_signup.match_id
+      and slot_type = v_signup.slot_type
+      and is_bench = true
+    order by created_at asc
+    limit 1;
+
+    if v_promote_id is not null then
+      update public.signups set is_bench = false where id = v_promote_id;
+    end if;
+  end if;
+
   return true;
 end;
 $$;
@@ -248,7 +274,7 @@ $$;
 -- Permisos de ejecución para el rol anon (cliente web)
 -- =========================
 grant usage on schema public to anon;
-grant execute on function public.create_match(text, timestamptz, text, int, int, text) to anon;
+grant execute on function public.create_match(text, timestamptz, text, int, int, boolean, text) to anon;
 grant execute on function public.get_match_bundle(text) to anon;
 grant execute on function public.join_match(text, text, text, text) to anon;
 grant execute on function public.remove_signup(uuid, text, text) to anon;

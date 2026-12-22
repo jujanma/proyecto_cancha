@@ -20,6 +20,7 @@ export default function CreateMatchForm() {
   const [location, setLocation] = useState("");
   const [gkSlots, setGkSlots] = useState(2);
   const [playerSlots, setPlayerSlots] = useState(10);
+  const [benchEnabled, setBenchEnabled] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -60,6 +61,7 @@ export default function CreateMatchForm() {
         location: location.trim() || null,
         goalkeeper_slots: gkSlots,
         player_slots: playerSlots,
+        bench_enabled: benchEnabled,
         admin_token: adminToken,
       });
       setAdminToken(code, adminToken);
@@ -160,6 +162,30 @@ export default function CreateMatchForm() {
             onChange={(e) => setPlayerSlots(Number(e.target.value))}
           />
         </div>
+      </div>
+
+      <div className="flex items-center justify-between gap-4 rounded-lg border border-white/10 bg-white/5 px-4 py-3">
+        <div>
+          <p className="text-sm font-medium text-white">Habilitar banca (suplentes)</p>
+          <p className="text-xs text-emerald-100/60">
+            Si se llenan los cupos, se abre una banca. Cuando alguien se baja, entra el siguiente de la banca.
+          </p>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={benchEnabled}
+          onClick={() => setBenchEnabled((v) => !v)}
+          className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full transition ${
+            benchEnabled ? "bg-emerald-400" : "bg-white/20"
+          }`}
+        >
+          <span
+            className={`inline-block h-5 w-5 transform rounded-full bg-white transition ${
+              benchEnabled ? "translate-x-6" : "translate-x-1"
+            }`}
+          />
+        </button>
       </div>
 
       {error && (
